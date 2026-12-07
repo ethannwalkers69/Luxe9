@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lucky 9</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#d4af37;--gold2:#f6e27a;--ink:#0a0a0a;--panel:#1c1c1f}
+body{background:radial-gradient(ellipse at top,#1a1608,var(--ink) 60%);color:#eee;font-family:Inter,sans-serif;min-height:100vh}
+h1,h2,.serif{font-family:'Cormorant Garamond',serif}
+.gold{background:linear-gradient(135deg,var(--gold),var(--gold2) 50%,var(--gold));-webkit-background-clip:text;color:transparent}
+.btn{background:linear-gradient(135deg,#b8941f,var(--gold2));color:#111;font-weight:600;border-radius:10px;padding:.7rem 1.2rem;transition:transform .1s}
+.btn:active{transform:scale(.96)}.btn:disabled{opacity:.4}
+.btn2{border:1px solid var(--gold);color:var(--gold);border-radius:10px;padding:.7rem 1.2rem}
+.panel{background:var(--panel);border:1px solid #3a3320;border-radius:16px;padding:1rem}
+input{background:#111;border:1px solid #3a3320;border-radius:8px;padding:.6rem;width:100%;color:#fff}
+.table{background:radial-gradient(ellipse,#0f5132,#06281a);border:6px solid #7a5c14;border-radius:28px;padding:1rem}
+.card{width:64px;height:92px;border-radius:8px;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;box-shadow:0 4px 10px #0008;animation:deal .3s ease-out both;perspective:600px}
+.card.red{color:#b91c1c}.card.back{background:repeating-linear-gradient(45deg,#7a1020,#7a1020 6px,#a01830 6px,#a01830 12px);border:3px solid #fff;color:transparent}
+@keyframes deal{from{transform:translateY(-40px) rotate(-8deg);opacity:0}}
+.chip{width:54px;height:54px;border-radius:50%;border:4px dashed #fff9;font-weight:700;font-size:.8rem;color:#fff;box-shadow:0 3px 6px #000a;transition:transform .12s}
+.chip:active{transform:translateY(-6px) scale(1.1)}
+.win{animation:pulse 1s 3}@keyframes pulse{50%{transform:scale(1.15);color:var(--gold2)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head>
+<body class="p-3 max-w-xl mx-auto" style="padding-top:max(.75rem,env(safe-area-inset-top))">
+<h1 class="text-5xl text-center gold my-3">Lucky 9</h1>
+<div id="app"></div>
+<script>
+const $=(s)=>document.querySelector(s), app=$('#app');
+const AV={m1:1,m2:1,m3:1,m4:1,f1:1,f2:1,f3:1,f4:1};
+const av=(k,s=40)=>`<img src="/avatars/${k}.png" alt="" style="width:${s}px;height:${s}px;border-radius:50%;border:2px solid #d4af37;display:inline-block;object-fit:cover">`;
+const CHIPS=[[1,'#7f1d1d'],[5,'#be185d'],[25,'#ca8a04'],[50,'#0f766e'],[100,'#dc2626'],[500,'#14532d'],[1000,'#1d4ed8'],[5000,'#7e22ce']];
+let token=localStorage.getItem('t'), me=null, ws=null, bet=0, st=null, mode='login', avatar='m1', msg='', tab='play', timer=null;
+
+async function api(p,body){const r=await fetch('/api'+p,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error||'Request failed');return j}
+const esc=(s)=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function boot(){if(!token)return render();try{me=await api('/me');connect()}catch{token=null;localStorage.removeItem('t')}render()}
+function connect(){ws=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/ws?token='+token);
+ ws.onmessage=async(e)=>{const d=JSON.parse(e.data);
+  if(d.type==='state'){st=d;if(d.done)me=await api('/me')}
+  else if(d.type==='searching')msg='Searching for an opponent…';
+  else if(d.type==='room')msg='Room code: '+d.code+' — share it with your friend';
+  else if(d.type==='error')msg=d.error;
+  else if(d.type==='lobby')msg='';
+  render()};
+ ws.onclose=()=>{if(token)setTimeout(connect,1500)}}
+const send=(o)=>ws&&ws.readyState===1&&ws.send(JSON.stringify(o));
+function card(c){if(!c)return'<div class="card back">?</div>';const s={S:'♠',H:'♥',D:'♦',C:'♣'}[c.s];return`<div class="card ${c.s==='H'||c.s==='D'?'red':''}"><span>${c.r===1?'A':c.r}</span><span>${s}</span></div>`}
+function authView(){return`<div class="panel space-y-3"><h2 class="text-2xl">${mode==='login'?'Sign in':'Create account'}</h2>
+ <input id="em" type="email" placeholder="Email" autocomplete="email">
+ ${mode==='register'?'<input id="un" placeholder="Username (3-16 letters, numbers, _)"><div class="flex gap-2 flex-wrap">'+Object.keys(AV).map(k=>`<button class="text-3xl p-2 rounded-xl ${k===avatar?'ring-2 ring-yellow-500':''}" onclick="avatar='${k}';render()">${av(k,44)}</button>`).join('')+'</div>':''}
+ <input id="pw" type="password" placeholder="Password (8+ characters)" autocomplete="current-password">
+ <p class="text-red-400 text-sm">${esc(msg)}</p>
+ <button class="btn w-full" onclick="doAuth()">${mode==='login'?'Sign in':'Create account'}</button>
+ <button class="btn2 w-full" onclick="mode=mode==='login'?'register':'login';msg='';render()">${mode==='login'?'New here? Create an account':'Have an account? Sign in'}</button></div>`}
+async function doAuth(){try{const b={email:$('#em').value,password:$('#pw').value};if(mode==='register'){b.username=$('#un').value;b.avatar=avatar}
+ const r=await api('/auth/'+mode,b);token=r.token;localStorage.setItem('t',token);msg='';await boot()}catch(e){msg=e.message;render()}}
+function logout(){localStorage.removeItem('t');token=null;ws&&ws.close();me=null;st=null;render()}
+function chipsView(){return`<div class="panel mt-3"><div class="flex justify-between"><span>Bet</span><b class="text-yellow-400 text-xl">${bet.toLocaleString()}</b></div>
+ <div class="flex flex-wrap gap-2 my-3 justify-center">${CHIPS.map(([v,c])=>`<button class="chip" style="background:${c}" onclick="addChip(${v})">${v}</button>`).join('')}</div>
+ <button class="btn2 w-full" onclick="bet=0;render()">Clear bet</button></div>`}
+function addChip(v){if(bet+v>me.balance){msg='Not enough coins';}else{bet+=v;msg=''}render()}
+function lobby(){const ok=bet>0;return`<div class="panel flex items-center gap-3"><span class="text-4xl">${av(me.avatar)}</span>
+ <div class="flex-1"><b>${esc(me.username)}</b> · Lv ${me.level}<div class="h-2 bg-black rounded mt-1"><div class="h-2 rounded bg-yellow-500" style="width:${me.xp%100}%"></div></div></div>
+ <div class="text-right"><div class="text-yellow-400 font-semibold">🪙 ${me.balance.toLocaleString()}</div><button class="text-xs text-gray-400" onclick="logout()">Log out</button></div></div>
+ <div class="flex gap-2 my-3">${['play','board','profile'].map(t=>`<button class="${tab===t?'btn':'btn2'} flex-1" onclick="tab='${t}';loadTab()">${{play:'Play',board:'Leaderboard',profile:'Profile'}[t]}</button>`).join('')}</div>
+ <div id="tabbody">${tab==='play'?`<div class="grid grid-cols-2 gap-2">
+  <button class="btn" ${ok?'':'disabled'} onclick="send({type:'quick',bet})">Quick match</button>
+  <button class="btn" ${ok?'':'disabled'} onclick="send({type:'bot',bet})">Play vs computer</button>
+  <button class="btn2" ${ok?'':'disabled'} onclick="send({type:'room_create',bet})">Create private room</button>
+  <button class="btn2" onclick="const c=prompt('Room code');c&&send({type:'room_join',code:c})">Join with code</button></div>
+  <p class="text-center my-2 text-yellow-300 min-h-[1.5rem]">${esc(msg)}</p>
+  ${msg.startsWith('Searching')||msg.startsWith('Room')?'<button class="btn2 w-full" onclick="send({type:\'cancel\'})">Cancel</button>':''}
+  ${chipsView()}
+  <button class="btn2 w-full mt-3" onclick="claim()">Claim daily reward (streak ${me.daily_streak})</button>`:''}</div>`}
+async function claim(){try{const r=await api('/daily/claim',{});msg=`+${r.coins} coins! Day ${r.streak} streak`;me=await api('/me')}catch(e){msg=e.message}render()}
+async function loadTab(){render();if(tab==='board'){const rows=await api('/leaderboard');$('#tabbody').innerHTML='<div class="panel">'+rows.map((r,i)=>`<div class="flex items-center gap-2 py-1 border-b border-neutral-800"><b class="w-6">${i+1}</b><span class="text-2xl">${av(r.avatar)}</span><span class="flex-1">${esc(r.username)} · Lv ${r.level}</span><span>${r.wins} wins · ${r.win_rate}%</span></div>`).join('')+'</div>'}
+ if(tab==='profile')$('#tabbody').innerHTML=`<div class="panel space-y-1"><p>Matches ${me.matches} · Wins ${me.wins} · Losses ${me.losses} · Ties ${me.ties}</p><p>Win rate ${me.win_rate}% · XP ${me.xp}</p><p class="pt-2">Change avatar</p><div class="flex gap-2 flex-wrap">${Object.keys(AV).map(k=>`<button class="text-3xl p-2 rounded-xl ${k===me.avatar?'ring-2 ring-yellow-500':''}" onclick="setAv('${k}')">${av(k,44)}</button>`).join('')}</div></div>`}
+async function setAv(k){await api('/me/avatar',{avatar:k});me=await api('/me');loadTab()}
+function game(){const s=st,r=s.result;const lbl={win:'You win!',lose:'You lose',tie:'Tie — bet returned'}[r];
+ return`<div class="table space-y-4"><div class="text-center"><span class="text-3xl">${av(s.opp.avatar)}</span> ${esc(s.opp.name)}<div class="text-sm opacity-80">${s.opp.acted&&!s.done?'Opponent has acted':s.done?'Score '+s.opp.score+' ('+s.opp.action+')':'Thinking…'}</div>
+ <div class="flex gap-2 justify-center mt-2">${s.opp.cards.map(card).join('')}</div></div>
+ <div class="text-center text-yellow-300 serif text-2xl">Pot ${(s.bet*2).toLocaleString()}</div>
+ <div class="text-center"><div class="flex gap-2 justify-center">${s.me.cards.map(card).join('')}</div>
+ <div class="mt-2">Your score: <b class="text-3xl ${r==='win'?'win':''}">${s.me.score}</b>${s.me.score===9?' 🍀 Lucky 9':''}</div></div>
+ ${r?`<div class="text-center serif text-4xl gold ${r==='win'?'win':''}">${lbl}</div><button class="btn w-full" onclick="st=null;bet=0;msg='';render()">Back to lobby</button>`
+  :s.me.acted?'<p class="text-center">You chose '+s.me.action+'. Waiting for opponent…</p>'
+  :'<div class="grid grid-cols-2 gap-3"><button class="btn" onclick="send({type:\'hit\'})">HIT</button><button class="btn2 bg-black" onclick="send({type:\'stand\'})">STAND</button></div><p class="text-center text-xs opacity-70">One action only. Auto-stand after 30s.</p>'}</div>`}
+function render(){app.innerHTML=!token||!me?authView():st?game():lobby()}
+boot();
+</script></body></html>
